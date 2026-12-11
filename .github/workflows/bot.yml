@@ -1,0 +1,40 @@
+name: bot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: [state.enc]
+  schedule:
+    - cron: "0 */6 * * *"   # backup start, in case the chain ever breaks
+
+permissions:
+  contents: write
+  actions: write
+
+# only one bot instance at a time; a newer run waits for the old one to finish
+concurrency:
+  group: bot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography
+      - name: Run bot
+        run: python bot.py
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
+      # restart immediately: the new run queues and starts the moment this one ends
+      - name: Queue next run
+        if: success()
+        run: gh workflow run bot.yml --ref ${{ github.ref_name }}
+        env:
+          GH_TOKEN: ${{ github.token }}
